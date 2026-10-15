@@ -9,8 +9,10 @@ import (
 type Algorithm uint8
 
 const (
+	// AlgorithmBBR is BBRv1.
+	AlgorithmBBR Algorithm = iota
 	// AlgorithmNewReno is NewReno (RFC 9002).
-	AlgorithmNewReno Algorithm = iota
+	AlgorithmNewReno
 	// AlgorithmPrague is Prague (draft-briscoe-iccrg-prague-congestion-control).
 	AlgorithmPrague
 )

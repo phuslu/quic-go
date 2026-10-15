@@ -31,6 +31,8 @@ const (
 type CongestionControlAlgorithm = congestion.Algorithm
 
 const (
+	// CongestionControlBBR is BBRv1. Like quiche's BBRv1, it doesn't use ECN.
+	CongestionControlBBR = congestion.AlgorithmBBR
 	// CongestionControlNewReno is NewReno (RFC 9002).
 	CongestionControlNewReno = congestion.AlgorithmNewReno
 	// CongestionControlPrague is Prague (draft-briscoe-iccrg-prague-congestion-control).
@@ -207,8 +209,12 @@ type Config struct {
 	// See https://datatracker.ietf.org/doc/html/draft-ietf-quic-reliable-stream-reset-09.
 	EnableStreamResetPartialDelivery bool
 	// CongestionControl is the congestion control algorithm used for sending.
-	// The default is NewReno.
+	// The default is BBRv1.
 	CongestionControl CongestionControlAlgorithm
+	// BBROptions controls the local BBRv1 sender.
+	// The zero value uses the default configuration. It is ignored unless
+	// CongestionControl is CongestionControlBBR.
+	BBROptions BBROptions
 
 	Tracer func(ctx context.Context, isClient bool, connID ConnectionID) qlogwriter.Trace
 }

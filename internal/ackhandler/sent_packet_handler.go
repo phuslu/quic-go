@@ -129,6 +129,7 @@ type sentPacketHandler struct {
 	enableECN  bool
 	ecnTracker ecnHandler
 	prague     bool
+	cc         congestion.Algorithm
 
 	perspective protocol.Perspective
 
@@ -141,7 +142,7 @@ var _ SentPacketHandler = &sentPacketHandler{}
 
 // clientAddressValidated indicates whether the address was validated beforehand by an address validation token.
 // If the address was validated, the amplification limit doesn't apply. It has no effect for a client.
-func NewSentPacketHandler(
+func newSentPacketHandler(
 	initialPN protocol.PacketNumber,
 	initialMaxDatagramSize protocol.ByteCount,
 	rttStats *utils.RTTStats,
@@ -178,6 +179,7 @@ func NewSentPacketHandler(
 		congestion:         congestion,
 		ignorePacketsBelow: ignorePacketsBelow,
 		prague:             prague,
+		cc:                 cc,
 		perspective:        pers,
 		qlogger:            qlogger,
 		logger:             logger,
@@ -209,9 +211,13 @@ func (h *sentPacketHandler) qlogRecoveryParametersSet(initial bool) {
 	if initial {
 		ev.InitialCongestionWindow = h.congestion.GetCongestionWindow()
 		ev.InitialRTT = h.rttStats.SmoothedRTT()
-		ev.CongestionController = "newreno"
-		if h.prague && h.enableECN {
+		switch {
+		case h.cc == congestion.AlgorithmBBR:
+			ev.CongestionController = "bbr"
+		case h.cc == congestion.AlgorithmPrague && h.prague && h.enableECN:
 			ev.CongestionController = "prague"
+		default:
+			ev.CongestionController = "newreno"
 		}
 	}
 	h.qlogger.RecordEvent(ev)
@@ -436,13 +442,7 @@ func (h *sentPacketHandler) getPacketNumberSpace(space protocol.PacketNumberSpac
 	}
 }
 
-func (h *sentPacketHandler) ReceivedAck(ack *wire.AckFrame, encLevel protocol.EncryptionLevel, rcvTime monotime.Time) (bool /* contained 1-RTT packet */, error) {
-	acked1RTTPacket, err := h.receivedAck(ack, encLevel, rcvTime)
-	h.connStats.CongestionWindow.Store(uint64(h.congestion.GetCongestionWindow()))
-	return acked1RTTPacket, err
-}
-
-func (h *sentPacketHandler) receivedAck(ack *wire.AckFrame, encLevel protocol.EncryptionLevel, rcvTime monotime.Time) (bool, error) {
+func (h *sentPacketHandler) receivedAck(ack *wire.AckFrame, encLevel protocol.EncryptionLevel, rcvTime monotime.Time) (bool /* contained 1-RTT packet */, error) {
 	pnSpace := h.getPacketNumberSpace(encLevel.PacketNumberSpace())
 
 	largestAcked := ack.LargestAcked()
@@ -1028,7 +1028,7 @@ func (h *sentPacketHandler) detectLostPackets(now monotime.Time, encLevel protoc
 	}
 }
 
-func (h *sentPacketHandler) OnLossDetectionTimeout(now monotime.Time) error {
+func (h *sentPacketHandler) onLossDetectionTimeout(now monotime.Time) error {
 	defer h.setLossDetectionTimer(now)
 
 	if h.handshakeConfirmed {
@@ -1317,7 +1317,11 @@ func (h *sentPacketHandler) MigratedPath(now monotime.Time, initialMaxDatagramSi
 	for pn := range h.hist.PathProbes() {
 		h.hist.RemovePathProbe(pn)
 	}
-	h.congestion = congestion.NewRenoSender(h.rttStats, initialMaxDatagramSize, h.prague && enableECN, h.qlogger)
+	if s, ok := h.congestion.(interface{ Options() congestion.BBROptions }); ok {
+		h.congestion = h.newBBRSender(initialMaxDatagramSize, s.Options())
+	} else {
+		h.congestion = congestion.NewRenoSender(h.rttStats, initialMaxDatagramSize, h.prague && enableECN, h.qlogger)
+	}
 	h.connStats.CongestionWindow.Store(uint64(h.congestion.GetCongestionWindow()))
 	if h.ecnTracker != nil {
 		h.enableECN = enableECN
