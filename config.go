@@ -40,7 +40,7 @@ func validateConfig(config *Config) error {
 		}
 	}
 	switch config.CongestionControl {
-	case CongestionControlNewReno, CongestionControlPrague:
+	case CongestionControlBBR, CongestionControlNewReno, CongestionControlPrague:
 	default:
 		return fmt.Errorf("invalid congestion control algorithm: %d", config.CongestionControl)
 	}
@@ -121,6 +121,7 @@ func populateConfig(config *Config) *Config {
 		DisablePathMTUDiscovery:          config.DisablePathMTUDiscovery,
 		EnableStreamResetPartialDelivery: config.EnableStreamResetPartialDelivery,
 		CongestionControl:                config.CongestionControl,
+		BBROptions:                       config.BBROptions,
 		Allow0RTT:                        config.Allow0RTT,
 		Tracer:                           config.Tracer,
 	}

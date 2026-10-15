@@ -30,6 +30,8 @@ func TestConfigValidation(t *testing.T) {
 	})
 
 	t.Run("congestion control", func(t *testing.T) {
+		require.NoError(t, validateConfig(&Config{CongestionControl: CongestionControlBBR}))
+		require.NoError(t, validateConfig(&Config{CongestionControl: CongestionControlNewReno}))
 		require.NoError(t, validateConfig(&Config{CongestionControl: CongestionControlPrague}))
 		require.EqualError(t, validateConfig(&Config{CongestionControl: 42}), "invalid congestion control algorithm: 42")
 	})
@@ -118,6 +120,8 @@ func configWithNonZeroNonFunctionFields(t *testing.T) *Config {
 			f.Set(reflect.ValueOf(&StatelessResetKey{1, 2, 3, 4}))
 		case "KeepAlivePeriod":
 			f.Set(reflect.ValueOf(time.Second))
+		case "BBROptions":
+			f.Set(reflect.ValueOf(BBROptions{RateBasedStartup: true}))
 		case "EnableDatagrams":
 			f.Set(reflect.ValueOf(true))
 		case "DisableVersionNegotiationPackets":

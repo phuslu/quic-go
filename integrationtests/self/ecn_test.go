@@ -89,7 +89,7 @@ func TestECNValidation(t *testing.T) {
 					clientConn,
 					ln.Addr(),
 					getTLSClientConfig(),
-					getQuicConfig(&quic.Config{Tracer: newTracer(&eventRecorder)}),
+					getQuicConfig(&quic.Config{Tracer: newTracer(&eventRecorder), CongestionControl: quic.CongestionControlNewReno}),
 				)
 				require.NoError(t, err)
 				defer conn.CloseWithError(0, "")
